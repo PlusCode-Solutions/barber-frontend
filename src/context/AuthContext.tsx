@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { Permission } from '../config/permissions';
 import { resolveUserPermissions, type RBACUser } from '../utils/auth.utils';
 import { AuthService } from '../features/auth/api/auth.service';
@@ -27,6 +28,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+    const queryClient = useQueryClient();
     const [user, setUser] = useState<AuthUser | null>(null);
     const [permissions, setPermissions] = useState<Permission[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -79,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch (error) {
             console.error("Logout error", error);
         }
+        queryClient.removeQueries({ queryKey: ['booking-statistics'] });
         setUser(null);
         setPermissions([]);
     };

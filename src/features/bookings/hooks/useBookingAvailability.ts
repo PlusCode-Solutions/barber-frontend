@@ -177,7 +177,7 @@ export function useBookingAvailability({ professional, date, bookingIdToExclude,
                 const formattedDate = parsedDate.toISOString().split('T')[0];
 
                 const [availabilityRes, bookingsResponse] = await Promise.all([
-                    BookingsService.checkAvailability(professional.id, formattedDate, undefined, serviceId),
+                    BookingsService.checkAvailability(professional.id, formattedDate, undefined, serviceId, bookingIdToExclude),
                     isAdmin
                         ? BookingsService.getTenantBookings(1, 100, professional.id, formattedDate, formattedDate).catch(() => ({ data: [] }))
                         : Promise.resolve({ data: [] })

@@ -39,10 +39,11 @@ export const BookingsService = {
         professionalId: string,
         date: string,
         userId?: string,
-        serviceId?: string
+        serviceId?: string,
+        bookingId?: string
     ): Promise<AvailabilityResponse> => {
         const res = await axios.get(`/bookings/availability`, {
-            params: { professionalId, date, userId, serviceId }
+            params: { professionalId, date, userId, serviceId, bookingId }
         });
         return res.data;
     },
@@ -59,9 +60,10 @@ export const BookingsService = {
     },
 
     // Get statistics
-    getStatistics: async (startDate: string, endDate: string): Promise<any> => {
+    getStatistics: async (startDate: string, endDate: string, signal?: AbortSignal): Promise<any> => {
         const res = await axios.get(`/bookings/statistics`, {
-            params: { startDate, endDate }
+            params: { startDate, endDate },
+            signal,
         });
         return res.data;
     },

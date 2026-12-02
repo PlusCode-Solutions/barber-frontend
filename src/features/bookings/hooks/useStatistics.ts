@@ -1,31 +1,70 @@
 import { useState } from "react";
+import { isCancelledError, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, startOfMonth, subDays } from "date-fns";
 import { BookingsService } from "../api/bookings.service";
+import { useAuth } from "../../../context/AuthContext";
 import { useTenant } from "../../../context/TenantContext";
+import { APP_CONSTANTS } from "../../../config/constants";
 import { PDFService } from "../services/pdf.service";
 import { toast } from "react-hot-toast";
 import { getErrorMessage } from "../../../lib/errorHandler";
 
-
-// Singleton to persist statistics between navigations without using extra libraries
-let statsCache: any = null;
-let lastStartDate: string = format(startOfMonth(new Date()), "yyyy-MM-dd");
-let lastEndDate: string = format(subDays(new Date(), 1), "yyyy-MM-dd");
+interface StatisticsFilters {
+    startDate: string;
+    endDate: string;
+}
 
 export function useStatistics() {
     const { tenant } = useTenant();
+    const { user } = useAuth();
+    const queryClient = useQueryClient();
+    const scopeKey = ['booking-statistics', tenant?.id, user?.id] as const;
+    const filtersKey = [...scopeKey, 'filters'] as const;
+    const canLoadStatistics = !!tenant?.id && !!user?.id && user.tenantId === tenant.id;
 
     // El reporte solo permite hasta ayer
     const yesterday = format(subDays(new Date(), 1), "yyyy-MM-dd");
 
-    const [startDate, setStartDate] = useState(lastStartDate);
-    const [endDate, setEndDate] = useState(lastEndDate);
-    const [stats, setStats] = useState<any>(statsCache);
-    const [loading, setLoading] = useState(false);
+    const defaultFilters: StatisticsFilters = {
+        startDate: format(startOfMonth(new Date()), "yyyy-MM-dd"),
+        endDate: yesterday,
+    };
+
+    // Keep filters across navigation, scoped to this tenant and account.
+    const { data: filters } = useQuery({
+        queryKey: filtersKey,
+        queryFn: () => defaultFilters,
+        initialData: defaultFilters,
+        enabled: false,
+        gcTime: APP_CONSTANTS.QUERY.GC_TIME,
+    });
+    const { startDate, endDate } = filters;
+    const setStartDate = (value: string) => {
+        queryClient.setQueryData<StatisticsFilters>(filtersKey, previous => ({
+            ...(previous ?? defaultFilters),
+            startDate: value,
+        }));
+    };
+    const setEndDate = (value: string) => {
+        queryClient.setQueryData<StatisticsFilters>(filtersKey, previous => ({
+            ...(previous ?? defaultFilters),
+            endDate: value,
+        }));
+    };
+
+    const { data, isFetching, refetch } = useQuery({
+        queryKey: [...scopeKey, 'report', startDate, endDate],
+        queryFn: ({ signal }) => BookingsService.getStatistics(startDate, endDate, signal),
+        enabled: false,
+        retry: false,
+        gcTime: APP_CONSTANTS.QUERY.GC_TIME,
+    });
+    const stats = canLoadStatistics ? data ?? null : null;
+    const loading = canLoadStatistics && isFetching;
     const [generatingPDF, setGeneratingPDF] = useState(false);
 
     const fetchStats = async () => {
-        if (!tenant) return;
+        if (!canLoadStatistics) return;
 
         // Extra validation in frontend
         if (endDate > yesterday) {
@@ -33,21 +72,12 @@ export function useStatistics() {
             return;
         }
 
-        setLoading(true);
         try {
-            const data = await BookingsService.getStatistics(startDate, endDate);
-            setStats(data);
-
-            // Update global cache
-            statsCache = data;
-            lastStartDate = startDate;
-            lastEndDate = endDate;
-
-        } catch (error: any) {
-            const msg = getErrorMessage(error);
-            toast.error(msg);
-        } finally {
-            setLoading(false);
+            await refetch({ throwOnError: true });
+        } catch (error) {
+            if (!isCancelledError(error)) {
+                toast.error(getErrorMessage(error));
+            }
         }
     };
 

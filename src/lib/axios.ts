@@ -1,6 +1,6 @@
 import axios from "axios";
 import { env } from "../config/env";
-import { handleApiError } from "./errorHandler";
+import { ApiError, handleApiError } from "./errorHandler";
 
 // In-memory store for the CSRF token
 let csrfTokenMemory: string | null = null;
@@ -88,7 +88,6 @@ instance.interceptors.response.use(
     if (
       status === 401 &&
       error.config &&
-      !isSessionCheck &&
       !isLoginRequest &&
       !isRefreshRequest &&
       !error.config._retry
@@ -98,12 +97,23 @@ instance.interceptors.response.use(
         await refreshAccessToken();
         return instance(error.config);
       } catch (refreshError) {
-        handleRedirect();
-        return Promise.reject(apiError);
+        if (
+          !isSessionCheck &&
+          refreshError instanceof ApiError &&
+          refreshError.statusCode === 401
+        ) {
+          handleRedirect();
+        }
+        return Promise.reject(refreshError);
       }
     }
 
-    if (status === 403 || (status === 500 && isSessionCheck)) {
+    if (
+      status === 401 &&
+      !isSessionCheck &&
+      !isLoginRequest &&
+      !isRefreshRequest
+    ) {
       handleRedirect();
     }
 
