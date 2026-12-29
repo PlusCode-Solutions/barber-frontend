@@ -166,7 +166,6 @@ export default function SelectDateTimeStep({
                         tenantSchedules={tenantSchedules}
                         professionalId={professionalId}
                         className="w-full"
-                        maxDate={new Date(new Date().getFullYear(), 11, 31)}
                     />
                 </div>
 
